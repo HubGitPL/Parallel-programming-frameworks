@@ -11,12 +11,12 @@ __host__ void errorexit(const char *s)
     exit(EXIT_FAILURE);
 }
 
-__global__ void computeAvarage(int *data, int *histogram, int N)
+__global__ void computeAvarage(int *data, int *sum, int N)
 {
     int idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (idx < N)
     {
-        atomicAdd(&histogram[data[idx]], 1);
+        atomicAdd(sum, data[idx]);
     }
 }
 
@@ -85,20 +85,16 @@ int main(int argc, char **argv)
     cudaMemset(device_sum, 0, sizeof(unsigned long long));
     cudaMemset(resultArrayDevice, 0, (B - A + 1) * sizeof(int));
 
-    computeAvarage<<<blocksingrid, threadsinblock>>>(randomNumbersDevice, resultArrayDevice, N);
+    computeAvarage<<<blocksingrid, threadsinblock>>>(randomNumbersDevice, device_sum, N);
 
-    cudaMemcpy(resultArrayHost, resultArrayDevice, (B - A + 1) * sizeof(int), cudaMemcpyDeviceToHost);
     cudaMemcpy(&host_sum, device_sum, sizeof(unsigned long long), cudaMemcpyDeviceToHost);
-    cudaEventRecord(stop, 0);
 
-    cudaEventSynchronize(stop);
-
-    cudaEventElapsedTime(&milliseconds, start, stop);
-
-    float avg = (float)host_sum / N;
-
+    float avg = (float)host_sum / (float)N;
     printf("Average: %.2f\n", avg);
 
+    cudaEventRecord(stop, 0);
+    cudaEventSynchronize(stop);
+    cudaEventElapsedTime(&milliseconds, start, stop);
     printf("Histogram:\n");
     int assertion = 0;
     for (int i = 0; i <= B - A; i++)
