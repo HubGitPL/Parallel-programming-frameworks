@@ -3,6 +3,7 @@ CUDA - the program which calculates the avg value over integer numbers within ar
 */
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 #include <cuda_runtime.h>
 
 __host__ void errorexit(const char *s)
@@ -11,12 +12,12 @@ __host__ void errorexit(const char *s)
     exit(EXIT_FAILURE);
 }
 
-__global__ void computeAvarage(int *data, int *sum, int N)
+__global__ void computeAvarage(int *data, unsigned long long *sum, int N)
 {
     int idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (idx < N)
     {
-        atomicAdd(sum, data[idx]);
+        atomicAdd(sum, (unsigned long long)data[idx]);
     }
 }
 
@@ -61,55 +62,45 @@ int main(int argc, char **argv)
 
     printf("The kernel will run with: %d blocks\n", blocksingrid);
 
-    int *resultArrayHost, *resultArrayDevice, *randomNumbersDevice;
+    int *randomNumbersDevice;
     unsigned long long *device_sum;
-
-    resultArrayHost = (int *)calloc((B - A), sizeof(int));
-
-    if (resultArrayHost == NULL)
-    {
-        printf("Memory allocation failed.\n");
-        return 1;
-    }
 
     cudaEventCreate(&start);
     cudaEventCreate(&stop);
     cudaEventRecord(start, 0);
 
     cudaMalloc((void **)&randomNumbersDevice, N * sizeof(int));
-    cudaMalloc((void **)&resultArrayDevice, (B - A + 1) * sizeof(int));
     cudaMalloc((void **)&device_sum, sizeof(unsigned long long));
 
     cudaMemcpy(randomNumbersDevice, randomNumbers, N * sizeof(int), cudaMemcpyHostToDevice);
 
     cudaMemset(device_sum, 0, sizeof(unsigned long long));
-    cudaMemset(resultArrayDevice, 0, (B - A + 1) * sizeof(int));
 
     computeAvarage<<<blocksingrid, threadsinblock>>>(randomNumbersDevice, device_sum, N);
 
     cudaMemcpy(&host_sum, device_sum, sizeof(unsigned long long), cudaMemcpyDeviceToHost);
 
-    float avg = (float)host_sum / (float)N;
-    printf("Average: %.2f\n", avg);
-
     cudaEventRecord(stop, 0);
     cudaEventSynchronize(stop);
     cudaEventElapsedTime(&milliseconds, start, stop);
-    printf("Histogram:\n");
-    int assertion = 0;
-    for (int i = 0; i <= B - A; i++)
-    {
-        printf("%d occures %d\n", i, resultArrayHost[i]);
-        assertion += resultArrayHost[i];
-    }
-    printf("Total numbers=%d \n", assertion);
 
+    float avg = (float)host_sum / (float)N;
+    unsigned long long cpu_sum = 0;
+    for (int i = 0; i < N; i++)
+    {
+        cpu_sum += randomNumbers[i];
+    }
+
+    printf("Benchmark:\n");
+    printf("CPU Sum: %llu\n", cpu_sum);
+    printf("Average = Sum/N -> Avarage value = %.2f\n", avg);
+    printf("Sum: %llu\n", host_sum);
+    printf("N: %d\n", N);
     printf("Kernel execution time: %.3f ms\n", milliseconds);
 
     free(randomNumbers);
-    free(resultArrayHost);
     cudaFree(randomNumbersDevice);
-    cudaFree(resultArrayDevice);
+    cudaFree(device_sum);
 
     return 0;
 }
