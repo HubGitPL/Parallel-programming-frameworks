@@ -5,6 +5,7 @@ CUDA - the program which calculates the avg value over integer numbers within ar
 #include <stdlib.h>
 #include <cuda_runtime.h>
 #include <time.h>
+#include <math.h>
 
 __host__ void errorexit(const char *s)
 {
@@ -12,14 +13,14 @@ __host__ void errorexit(const char *s)
     exit(EXIT_FAILURE);
 }
 
-__global__ void computeAvarageSharedMemory(int *data, int *globalHistogram, int N, int A, int B)
+__global__ void computeAvarageSharedMemory(int *data, unsigned long long *sum, int N)
 {
-    extern __shared__ unsigned long long blockSum;
+    __shared__ unsigned long long blockSum;
 
     int threadId = threadIdx.x;
-    if (threadId < (B - A + 1))
+    if (threadId == 0)
     {
-        sharedHistogram[threadId] = 0;
+        blockSum = 0;
     }
     __syncthreads();
 
@@ -27,17 +28,18 @@ __global__ void computeAvarageSharedMemory(int *data, int *globalHistogram, int 
 
     if (globalId < N)
     {
-        atomicAdd(&sharedHistogram[data[globalId]], 1);
+        atomicAdd(&blockSum, (unsigned long long)data[globalId]);
     }
     __syncthreads();
 
-    if (threadId < (B - A + 1))
+    if (threadId == 0)
     {
-        atomicAdd(&globalHistogram[threadId], sharedHistogram[threadId]);
+        atomicAdd(sum, blockSum);
     }
+    __syncthreads();
 }
 
-void generateRandomNumbers(int *arr, int N, int A, int B)
+void generateRandomNumbersInRange(int *arr, int N, int A, int B)
 {
 
     srand(time(NULL));
@@ -92,9 +94,7 @@ int main(int argc, char **argv)
 
     cudaMemset(device_sum, 0, sizeof(unsigned long long));
 
-    unsigned long long sharedMemorySize = sizeof(unsigned long long);
-
-    computeAvarage<<<blocksingrid, threadsinblock, sharedMemorySize>>>(randomNumbersDevice, device_sum, N);
+    computeAvarageSharedMemory<<<blocksingrid, threadsinblock>>>(randomNumbersDevice, device_sum, N);
 
     cudaMemcpy(&host_sum, device_sum, sizeof(unsigned long long), cudaMemcpyDeviceToHost);
 
@@ -109,7 +109,8 @@ int main(int argc, char **argv)
         cpu_sum += randomNumbers[i];
     }
 
-    printf("Benchmark:\n");
+    printf("Benchmark (with shared memory):\n");
+    printf("Number of blocks: %d\n", blocksingrid);
     printf("CPU Sum: %llu\n", cpu_sum);
     printf("Average = Sum/N -> Avarage value = %.2f\n", avg);
     printf("Sum: %llu\n", host_sum);

@@ -91,7 +91,8 @@ int main(int argc, char **argv)
         cpu_sum += randomNumbers[i];
     }
 
-    printf("Benchmark:\n");
+    printf("Benchmark (without shared memory):\n");
+    printf("Number of blocks: %d\n", blocksingrid);
     printf("CPU Sum: %llu\n", cpu_sum);
     printf("Average = Sum/N -> Avarage value = %.2f\n", avg);
     printf("Sum: %llu\n", host_sum);
